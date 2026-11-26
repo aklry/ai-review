@@ -19,25 +19,32 @@
 - `@interview-assistant/api-client` 共享 HTTP、训练、资料准备、练习和语音接口
 - `@interview-assistant/agent-core` Agent 实现、图编排、证据校验、四维评分及 120 题库蓝图
 - ESLint flat config 与 Prettier
-- PostgreSQL、Redis、MinIO 本地 Compose
+- Docker Compose 一键启动 API、PostgreSQL、Redis 和 MinIO
 
-依赖需要由项目维护者执行 `pnpm install` 安装；MinIO、PostgreSQL 和 Redis 通过本地 Compose 启动。
+## 用 Docker 启动服务端
 
-## 安装依赖
+服务器只需安装 Docker 和 Compose v2.24 或以上版本。若已有 PM2 托管的 API，切换前先停止该进程，释放 3000 端口。要使用模型或语音转写，可复用已有的 `apps/api/.env`，首次配置时从 `.env.example` 复制并填写服务端密钥。
 
-在仓库根目录执行：
+在仓库根目录运行以下命令。首次启动和更新代码后使用同一条命令：
 
 ```bash
-pnpm install
+docker compose -f infra/docker/docker-compose.yml up --build -d --wait
 ```
 
-## 本地开发
+镜像内安装锁定的 pnpm 依赖、生成 Prisma Client 并编译 API。容器等待依赖就绪，执行增量迁移后启动 Node，由 Docker 负责进程重启。Compose 中的连接地址优先于 `apps/api/.env`，默认连接同一套服务。沿用原 Compose 项目及数据卷时，已有数据会继续使用；如果旧 API 使用外部数据库或对象存储，切换前请在 Compose 中配置相应地址。默认凭据适用于本地或受限网络。
+
+健康检查地址为 `http://localhost:3000/api/health`。如需排查迁移或启动错误，在仓库根目录运行 `docker compose -f infra/docker/docker-compose.yml logs --tail=100 api`。
+
+## 本地开发（热更新）
 
 复制环境变量样例后按需修改：
 
 ```bash
 cp .env.example apps/api/.env
-docker compose -f infra/docker/docker-compose.yml up -d
+pnpm install
+docker compose -f infra/docker/docker-compose.yml up -d postgres redis minio
+pnpm -F @interview-assistant/api prisma:generate
+pnpm -F @interview-assistant/api exec prisma migrate deploy
 pnpm dev
 ```
 
@@ -46,7 +53,7 @@ Windows PowerShell 可使用：
 ```powershell
 Copy-Item .env.example apps/api/.env
 pnpm install
-docker compose -f infra/docker/docker-compose.yml up -d
+docker compose -f infra/docker/docker-compose.yml up -d postgres redis minio
 pnpm -F @interview-assistant/api prisma:generate
 pnpm -F @interview-assistant/api exec prisma migrate deploy
 pnpm dev
@@ -216,7 +223,7 @@ packages/
   agent-core/ 五个 Agent、LangGraph 工作流、证据校验、评分及题库配置
   contracts/  Zod schema、DTO 和跨端事件契约
 infra/
-  docker/    PostgreSQL、Redis、MinIO
+  docker/    API 镜像与 PostgreSQL、Redis、MinIO 服务编排
 docs/
   interview-assistant-agent-solution.md  产品与技术方案
   superpowers/specs/2026-09-02-resume-document-upload-design.md  简历文件上传设计
